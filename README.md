@@ -1330,7 +1330,7 @@ cargo test --offline -p arb-exec --lib arcus_broker::tests
 
 ### 一键部署（Ubuntu / Debian + systemd）
 
-把项目下载并解压或检出到服务器后，以有 `sudo` 权限的普通用户进入项目根目录，运行：
+把项目下载并解压或检出到服务器后，以 `root` 用户或有 `sudo` 权限的普通用户进入项目根目录，运行：
 
 ```bash
 bash deploy/install.sh
