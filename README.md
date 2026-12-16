@@ -1339,6 +1339,7 @@ bash deploy/install.sh
 脚本按需安装构建工具和 Rust，从本地源码编译 `arb-web`，安装 systemd 服务并设为开机启动。首次部署需要联网下载依赖；脚本不会拉取或更新项目源码。若已用 pm2 运行 `arb-web`，请先停掉旧实例；切换前备份并迁移已有的台账、订单意图日志和暂停状态，脚本不会自动迁移。
 
 - 首次部署从 `.env.example` 创建 `/etc/arb-bot.env`，**不会读取项目目录里的 `.env`，默认不开实盘**。如需改配置，运行 `sudoedit /etc/arb-bot.env`，再执行 `sudo systemctl restart arb-web`。如把 `ARB_SHUTDOWN_GRACE_SEC` 调到 150 秒或以上，先用 `sudo systemctl edit arb-web` 设置更长的 `TimeoutStopSec`（建议排空时限加 30 秒）。
+- Linux x86_64 部署会自动准备 Lighter 主网和 Lighter-RH 共用的官方 v1.0.10 签名库：按 `/etc/arb-bot.env` 中的 `ARB_LIGHTER_SIGNER_LIB` 绝对路径安装，未设置时使用 `/opt/lighter/lighter-signer-linux-amd64.so` 并写入配置。缺失才下载，校验 SHA-256 后安装；已有文件校验不符会报错，不会覆盖。如需首次就用自定义路径，先从 `.env.example` 创建权限为 `0600` 的 `/etc/arb-bot.env` 并填写路径，再运行脚本。自动安装签名库不会开启实盘。
 - 默认只监听 `127.0.0.1:8080`。在自己电脑上运行 `ssh -L 8080:127.0.0.1:8080 用户名@服务器`，再打开 `http://127.0.0.1:8080`。
 - 更新源码后重新运行同一命令即可。脚本会重新构建并重启服务，保留 `/etc/arb-bot.env` 和 `/var/lib/arb-bot` 中的数据。自定义 systemd 设置请放在 `systemctl edit` 创建的覆盖文件里，不要直接修改主单元文件。`sudo systemctl status arb-web` 查看状态，`sudo journalctl -u arb-web -f` 查看日志。
 

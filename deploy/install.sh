@@ -45,6 +45,61 @@ if ! sudo test -e /etc/arb-bot.env; then
     sudo install -o root -g root -m 0600 .env.example /etc/arb-bot.env
 fi
 
+# 只读取签名库路径，不 source 含凭据的 systemd EnvironmentFile。
+signer_config=$(sudo awk '
+    /^[[:space:]]*ARB_LIGHTER_SIGNER_LIB[[:space:]]*=/ {
+        sub(/^[^=]*=[[:space:]]*/, "")
+        sub(/[[:space:]]+$/, "")
+        path = $0
+    }
+    END { print path }
+' /etc/arb-bot.env)
+case "$signer_config" in
+    \"*\") signer_config=${signer_config:1:-1} ;;
+    \'*\') signer_config=${signer_config:1:-1} ;;
+esac
+signer_path=${signer_config:-/opt/lighter/lighter-signer-linux-amd64.so}
+if [[ "$signer_path" != /* || "$signer_path" == */ || "$signer_path" == *[\"\'\\]* ]]; then
+    echo '请在 /etc/arb-bot.env 中将 ARB_LIGHTER_SIGNER_LIB 设为普通绝对文件路径。' >&2
+    exit 1
+fi
+signer_url='https://github.com/elliottech/lighter-go/releases/download/v1.0.10/lighter-signer-linux-amd64.so'
+signer_sha256='1022a277cbb8fb9647886a611bc02151ad28cdbc5a02f7ac6416faa2898be392'
+verify_signer() {
+    local checksum
+    checksum=$(sudo sha256sum -- "$1") || return 1
+    [[ "${checksum%% *}" == "$signer_sha256" ]]
+}
+if sudo test -e "$signer_path" || sudo test -L "$signer_path"; then
+    if ! sudo test -f "$signer_path" || ! verify_signer "$signer_path"; then
+        echo "已有 Lighter 签名库不是预期的 v1.0.10 文件，未覆盖：$signer_path" >&2
+        exit 1
+    fi
+else
+    if [[ $(uname -m) != x86_64 ]]; then
+        echo '当前 Lighter 签名库仅支持 Linux x86_64；无法自动安装。' >&2
+        exit 1
+    fi
+    echo "==> 安装 Lighter v1.0.10 签名库：$signer_path"
+    signer_download=$(mktemp)
+    trap 'rm -f -- "$signer_download"' EXIT
+    curl --proto '=https' --tlsv1.2 -fsSL "$signer_url" -o "$signer_download"
+    if ! verify_signer "$signer_download"; then
+        echo 'Lighter 签名库 SHA-256 校验失败，未安装。' >&2
+        exit 1
+    fi
+    sudo install -D -o root -g root -m 0644 -- "$signer_download" "$signer_path"
+    rm -f -- "$signer_download"
+    trap - EXIT
+fi
+if ! sudo -u arb test -r "$signer_path"; then
+    echo "服务用户 arb 无法读取 Lighter 签名库：$signer_path" >&2
+    exit 1
+fi
+if [[ -z "$signer_config" ]]; then
+    printf '\nARB_LIGHTER_SIGNER_LIB=%s\n' "$signer_path" | sudo tee -a /etc/arb-bot.env >/dev/null
+fi
+
 # 先在目标目录准备文件，再原子替换；正在运行的进程可以继续排空。
 staged_binary=$(sudo mktemp /opt/arb-bot/.arb-web.XXXXXX)
 trap 'sudo rm -f -- "$staged_binary"' EXIT
